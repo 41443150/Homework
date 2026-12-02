@@ -7,29 +7,41 @@
 ### 問題描述
 
 本題要求依序實作下列類別，並完成加分項：
-
-1. ChainNode：鏈結串列的節點。
-2. Chain：單向鏈結串列。
-3. ChainIterator：走訪 Chain 的迭代器，需支援題目給的用法：
+ 
+1. **ChainNode**：鏈結串列的節點。
+2. **Chain**：單向鏈結串列。
+3. **ChainIterator**：走訪 **Chain** 的迭代器，需支援題目給的用法：
 
 ```cpp
 Chain<int>::iterator xHere = x.Begin();
 Chain<int>::iterator xEnd = x.End();
 ```
 
-4. Polynomial：以「含 header node 的環狀串列」表示多項式（Circular List Representation of Polynomials）。
-5. （加分）Available Lists：維護一條可用空間串列，節點用完後不直接 delete，而是回收再利用。
+4. **Polynomial**：以「含 header node 的環狀串列」表示多項式（Circular List Representation of Polynomials），項的係數與指數放在 **Term** 中。
+5. （加分）**Available Lists**：維護一條可用空間串列，節點用完後不直接 delete，而是回收再利用。
 
 ### 解題策略
 
-1. **ChainNode**：存放 data 與 link，並用 static 成員 av 管理 available list，提供取得節點與歸還節點的函式。
-2. **Chain**：同時保留 first 與 last 兩個指標，讓在尾端插入只要 $O(1)$；提供 Insert、Delete、IndexOf、Begin、End，以及複製建構、指定運算子與解構子。
-3. **ChainIterator**：包裝一個節點指標，實作解參考、前置與後置遞增、相等與不相等比較；End() 回傳指向 NULL 的 iterator。
-4. **Polynomial**：每一項包含係數與指數，用環狀串列串起來，項依指數遞減排列。Header node 的指數設為 $-1$ 當作哨兵，兩個多項式相加時，只要兩邊指數同時為 $-1$ 就代表結束，不需要另外判斷 NULL。
-5. **多項式加法**：兩條串列同步走訪、比較指數後合併，係數相加為 0 的項不保留。
-6. **多項式乘法**：A 的每一項乘上整個 B 得到一個已排序的部分積，再與累積結果相加。
-7. **多項式求值**：每一項用快速冪計算 $x$ 的指數次方，再加總。
-8. **Available List**：Chain 與 Polynomial 的解構子都只改幾個指標，就能把整條串列在 $O(1)$ 內接到 av 前面；之後取得節點時先從 av 拿，沒有才 new。
+1. **ChainNode**：存放 data 與 link，並用 static 成員 av 管理 available list，提供：
+   - **GetNode**：av 有節點就取出使用，沒有才 new。
+   - **RetNode**：歸還單一節點。
+   - **RetChain**：把整條單向串列一次接到 av 前面。
+   - **RetCircular**：把整條含 header 的環狀串列一次接到 av 前面。
+2. **Chain**：同時保留 first 與 last 兩個指標，讓在尾端插入只要 $O(1)$；提供 **Insert**、**Delete**、**IndexOf**、**Begin**、**End**，並自行實作複製建構子、operator= 與解構子，避免重複釋放。
+3. **ChainIterator**：包裝一個節點指標，實作解參考、前置與後置遞增、== 與 !=；**End** 回傳指向 NULL 的 iterator，走訪到尾端時就會與它相等。
+4. **Polynomial**：
+   - 每一項依指數遞減排列，串成環狀串列。
+   - Header node 的指數設為 $-1$ 當作哨兵，兩個多項式相加時，只要兩邊指數同時為 $-1$ 就代表結束，不需要另外判斷 NULL。
+   - 係數為 0 的項不保留，也不會出現重複指數。
+5. **多項式加法**：兩條串列同步走訪、比較指數：
+   - 指數相同 → 係數相加（結果為 0 則不放入）。
+   - 指數不同 → 先放入指數較大的那一項。
+6. **多項式乘法**：A 的每一項乘上整個 B，得到一個已排序的部分積，再與累積結果相加。
+7. **多項式求值**：走訪每一個非零項，用快速冪計算 $x$ 的指數次方，再加總。
+8. **輸入輸出**：
+   - **>>**：先讀項數 $n$，再讀 $n$ 組「係數 指數」，每讀一項就用 **AddTerm** 併入，因此輸入不需事先排序，同指數的項也會自動合併。
+   - **<<**：由高次到低次輸出成 **3x^5 + 2x^2 + 1** 的格式，並處理係數為 $\pm 1$、指數為 0 或 1、零多項式等特殊情況。
+9. **Available List 的使用**：**Chain** 與 **Polynomial** 的解構子都只改幾個指標，就能把整條串列在 $O(1)$ 內還給 av；之後取得節點時先從 av 拿，沒有才 new。
 
 ## 程式實作
 
@@ -568,26 +580,33 @@ int main() {
 
 ## 效能分析
 
-以下  $n$ 表示 Chain 的長度； $m$ 與  $k$ 分別表示兩個多項式的項數； $e$ 表示最大指數。
+設 **Chain** 的長度為 $n$；兩個多項式分別有 $m$、 $k$ 個非零項； $t$ 表示單一多項式的項數； $e$ 表示最大指數。
 
 ### Chain 與 ChainIterator
 
-1. **Begin()、End()、iterator 的解參考與遞增**：時間 $O(1)$，空間 $O(1)$。
-2. **在尾端插入**：時間 $O(1)$，空間 $O(1)$。
-3. **Insert(i, x)**：時間 $O(i)$，最差 $O(n)$；空間 $O(1)$。
-4. **Delete(i)**：時間 $O(i)$，最差 $O(n)$；空間 $O(1)$。
-5. **IndexOf(x)**：時間 $O(n)$，空間 $O(1)$。
-6. **複製建構與指定運算**：時間 $O(n)$，空間 $O(n)$。
-7. **解構（整條還給 available list）**：時間 $O(1)$，空間 $O(1)$。
-8. **取得與歸還單一節點**：時間 $O(1)$，空間 $O(1)$。
+| 函式 | 時間複雜度 | 空間複雜度 |
+|------|-----------|-----------|
+| Begin、End、iterator 的解參考與遞增 | $O(1)$ | $O(1)$ |
+| InsertBack（在尾端插入） | $O(1)$ | $O(1)$ |
+| Insert(i, x) | $O(i)$，最差 $O(n)$ | $O(1)$ |
+| Delete(i) | $O(i)$，最差 $O(n)$ | $O(1)$ |
+| IndexOf(x) | $O(n)$ | $O(1)$ |
+| 複製建構子、operator= | $O(n)$ | $O(n)$ |
+| 解構子（整條還給 available list） | $O(1)$ | $O(1)$ |
+| GetNode、RetNode | $O(1)$ | $O(1)$ |
 
 ### Polynomial
 
-1. **A 加 B**：時間 $O(m + k)$，空間 $O(m + k)$。
-2. **A 乘 B**：時間 $O(m^2 k)$，空間 $O(mk)$。
-3. **求值**：時間 $O(m \log e)$，空間 $O(1)$。
-4. **加上一項（AddTerm）**：時間 $O(t)$，其中 $t$ 是目前的項數；空間 $O(1)$。
-5. **解構**：時間 $O(1)$，空間 $O(1)$。
+| 函式 | 時間複雜度 | 空間複雜度 |
+|------|-----------|-----------|
+| Polynomial() | $O(1)$ | $O(1)$ |
+| 複製建構子、operator=、解構子 | $O(t)$、$O(t)$、$O(1)$ | $O(t)$ |
+| AddTerm | $O(t)$ | $O(1)$ |
+| operator+（加法） | $O(m+k)$ | $O(m+k)$（結果最多 $m+k$ 項） |
+| operator\*（乘法） | $O(m^2k)$ | $O(mk)$ |
+| Eval | $O(m\log e)$ | $O(1)$ |
+| operator<< | $O(t)$ | $O(1)$ |
+| operator>>（讀入 $t$ 項） | $O(t^2)$ | $O(t)$ |
 
 說明：
 
@@ -599,22 +618,26 @@ int main() {
 
 ### 測試案例
 
-1. **Chain 插入**：依序 Insert(0, 10)、Insert(0, 30)、Insert(1, 20)，預期結果為 [30, 20, 10]。
-2. **Chain 搜尋**：IndexOf(30) 預期為 0，IndexOf(99) 預期為 -1。
-3. **ChainIterator 走訪**：用 Begin() 與 End() 走訪並加總，預期依序為 30、20、10，總和 60。
-4. **ChainIterator 修改**：透過 iterator 把每個元素乘 2，預期結果為 [60, 40, 20]。
-5. **Chain 刪除**：刪除第一個、中間、最後一個節點後再從尾端插入，驗證 last 指標維持正確。
-6. **Chain 複製**：複製建構與指定運算後，複本與原本互不影響。
-7. **Chain 例外**：空串列刪除、插入位置超出範圍、刪除位置超出範圍、解參考 End()，都要丟出對應的例外訊息。
-8. **Available List**：建 5 個節點、釋放、再建 3 個節點，預期第二次不再 new，可用節點數由 5 變成 2。
-9. **Polynomial 加法**：$A = 3x^5 + 2x^2 + 1$，$B = -3x^5 + 5x^3 + x + 4$，預期 $A + B = 5x^3 + 2x^2 + x + 5$。
-10. **Polynomial 乘法**：預期結果與下方手算相同，且 $(A \times B)(2) = A(2) \times B(2)$。
-11. **Polynomial 輸入**：亂序且有同次項的輸入，預期排序並合併為 $x^4 + 3x$。
-12. **Polynomial 零多項式**：係數互相抵消、以及與零多項式相加、相乘，預期輸出 0。
-13. **Polynomial 複製**：複製建構與指定運算後互不影響，並測試係數型別為 double。
-14. **Polynomial 例外**：指數為負數時，預期丟出 Bad exponent。
+測試資料已寫在 main 的測試函式中，不需要另外輸入。多項式以「項數 係數 指數 係數 指數 ...」的格式讀入，例如 **3 3 5 2 2 1 0** 代表 $3x^5 + 2x^2 + 1$。**Eval** 以 $x = 2$ 代入。
+ 
+| 測試案例 | 測試目的 | 輸入或操作 | 預期輸出 | 實際輸出 |
+|----------|----------|------------|----------|----------|
+| 測試一 | Chain 插入與搜尋 | Insert(0, 10)<br>Insert(0, 30)<br>Insert(1, 20)<br>IndexOf(30)、IndexOf(99) | chain = [30, 20, 10], Length = 3<br>IndexOf(30) = 0<br>IndexOf(99) = -1 | chain = [30, 20, 10], Length = 3<br>IndexOf(30) = 0<br>IndexOf(99) = -1 |
+| 測試二 | iterator 走訪 | 用 Begin() 與 End() 走訪並加總 | iterate: 30 20 10 \| sum = 60 | iterate: 30 20 10 \| sum = 60 |
+| 測試三 | 透過 iterator 修改、尾端插入 | 每個元素乘 2<br>InsertBack(5) | [60, 40, 20]<br>[60, 40, 20, 5] | [60, 40, 20]<br>[60, 40, 20, 5] |
+| 測試四 | 刪除頭、中、尾，並驗證 last 指標 | Delete(1)<br>Delete(0)<br>Delete(1)（最後一個節點）<br>InsertBack(7) | [60, 20, 5]<br>[20, 5]<br>[20]<br>[20, 7] | [60, 20, 5]<br>[20, 5]<br>[20]<br>[20, 7] |
+| 測試五 | 複製建構子與 operator= | c = [20, 7]<br>d 為 c 的複本後在最前面插入 99<br>e = d 後刪除第一個 | c = [20, 7]<br>d = [99, 20, 7]<br>e = [20, 7] | c = [20, 7]<br>d = [99, 20, 7]<br>e = [20, 7] |
+| 測試六 | Chain 與 iterator 例外 | 空串列 Delete(0)<br>Insert(5, 1)<br>Delete(10)<br>解參考 End() | Error: Can not delete from empty chain<br>Error: Bad index<br>Error: Bad index<br>Error: Dereference End() | Error: Can not delete from empty chain<br>Error: Bad index<br>Error: Bad index<br>Error: Dereference End() |
+| 測試七 | Available List：節點是否被重複使用 | 建 5 個節點後釋放<br>再建 3 個節點後釋放<br>FreeAvailable() | total = 5, available = 5<br>total = 5, available = 2（沒有新的 new）<br>total = 5, available = 5<br>total = 0, available = 0 | total = 5, available = 5<br>total = 5, available = 2<br>total = 5, available = 5<br>total = 0, available = 0 |
+| 測試八 | 一般情況：加法中有高次項相消 | A: 3 3 5 2 2 1 0<br>B: 4 -3 5 5 3 1 1 4 0 | A = 3x^5 + 2x^2 + 1<br>B = -3x^5 + 5x^3 + x + 4<br>A + B = 5x^3 + 2x^2 + x + 5 | A = 3x^5 + 2x^2 + 1<br>B = -3x^5 + 5x^3 + x + 4<br>A + B = 5x^3 + 2x^2 + x + 5 |
+| 測試九 | 乘法與求值 | 同測試八的 A、B | A \* B = -9x^10 + 15x^8 - 6x^7 + 3x^6 + 19x^5 + 7x^3 + 8x^2 + x + 4<br>A(2) = 105, B(2) = -50<br>(A+B)(2) = 55<br>(A\*B)(2) = -5250 | A \* B = -9x^10 + 15x^8 - 6x^7 + 3x^6 + 19x^5 + 7x^3 + 8x^2 + x + 4<br>A(2) = 105, B(2) = -50<br>(A+B)(2) = 55<br>(A\*B)(2) = -5250 |
+| 測試十 | 輸入未排序、有重複指數 | C: 4 2 1 3 4 1 1 -2 4 | C = x^4 + 3x | C = x^4 + 3x |
+| 測試十一 | 零多項式與完全抵銷 | Z: 2 5 2 -5 2 | Z = 0<br>A + Z = 3x^5 + 2x^2 + 1<br>A \* Z = 0 | Z = 0<br>A + Z = 3x^5 + 2x^2 + 1<br>A \* Z = 0 |
+| 測試十二 | Polynomial 的複製建構子與 operator= | copy 為 A 的複本，再加上 7x^9<br>assigned = copy，再加上 -3x^5 | A 維持不變<br>copy = 7x^9 + 3x^5 + 2x^2 + 1<br>assigned = 7x^9 + 2x^2 + 1 | A = 3x^5 + 2x^2 + 1<br>copy = 7x^9 + 3x^5 + 2x^2 + 1<br>assigned = 7x^9 + 2x^2 + 1 |
+| 測試十三 | 係數型別為 double | D = 0.5x^2 + 1.5，Eval(2.0) | D = 0.5x^2 + 1.5<br>D(2.0) = 3.5 | D = 0.5x^2 + 1.5<br>D(2.0) = 3.5 |
+| 測試十四 | 指數為負數 | 輸入 1 2 -1 | Error: Bad exponent | Error: Bad exponent |
 
-手算驗證乘法：$(3x^5 + 2x^2 + 1)(-3x^5 + 5x^3 + x + 4) = -9x^{10} + 15x^8 - 6x^7 + 3x^6 + 19x^5 + 7x^3 + 8x^2 + x + 4$
+手算驗證乘法： $(3x^5 + 2x^2 + 1)(-3x^5 + 5x^3 + x + 4) = -9x^{10} + 15x^8 - 6x^7 + 3x^6 + 19x^5 + 7x^3 + 8x^2 + x + 4$，且 $A(2) \times B(2) = 105 \times (-50) = -5250$，與程式的 $(A \times B)(2)$ 相同。
 
 ### 編譯與執行指令
 
